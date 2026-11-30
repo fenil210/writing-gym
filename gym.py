@@ -72,9 +72,9 @@ def start(open_browser, port):
     if open_browser and (sys.platform in ('darwin', 'win32') or os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
         opened = webbrowser.open(url, new=2)
     print(('Opened ' if opened else 'Open on this computer: ') + url)
-    print('Click “Pair this browser”. The link has no pairing secret.')
-    print('Score each sentence 1–4. Your agent sends a round with: python3 bridge.py enqueue -')
-    print('See what the scores support, and whether a fresh holdout matched: python3 bridge.py review')
+    print('Click “Pair this browser”. This link has no secret.')
+    print('Send a round: python3 bridge.py enqueue -')
+    print('Scores and the holdout check: python3 bridge.py review')
     return 0
 
 
