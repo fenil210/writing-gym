@@ -3,8 +3,10 @@
 import argparse
 import json
 import os
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import webbrowser
@@ -29,32 +31,50 @@ def start(open_browser, port):
             old_token = json.loads((bridge.HOME / 'session.json').read_text()).get('token')
         except (OSError, ValueError):
             pass
+        descriptor, name = tempfile.mkstemp(prefix='writing-gym-start-')
+        os.close(descriptor)
+        stream = open(name, 'wb')
         child = subprocess.Popen([sys.executable, str(bridge.ROOT / 'bridge.py'), 'serve', '--port', str(port), '--quiet'],
                                  cwd=bridge.ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, start_new_session=True)
-        for _ in range(100):
-            session = running()
-            if session and session.get('token') != old_token:
-                break
-            if child.poll() is not None:
-                break
-            time.sleep(0.05)
-        if not session or session.get('token') == old_token:
-            raise RuntimeError('Could not start the local bridge. Check that this data directory is not in use.')
+                                 stderr=stream, start_new_session=True)
+        stream.close()
+        try:
+            for _ in range(100):
+                session = running()
+                if session and session.get('token') != old_token:
+                    break
+                if child.poll() is not None:
+                    break
+                time.sleep(0.05)
+            if not session or session.get('token') == old_token:
+                detail = Path(name).read_text(errors='replace').strip()
+                if child.poll() is None:
+                    child.kill()
+                lowered = detail.lower()
+                if 'address already in use' in lowered:
+                    raise RuntimeError('Port %d is already in use. Stop the other process, or pass --port PORT on every start. Writing Gym does not switch ports on its own.' % port)
+                if detail:
+                    raise RuntimeError(detail.splitlines()[-1])
+                raise RuntimeError('Could not start the local bridge. Check that this data directory is not in use.')
+        finally:
+            Path(name).unlink(missing_ok=True)
     try:
         bridge.request('POST', '/api/arm-pair', {})
     except urllib.error.HTTPError as error:
         if error.code == 404:
             raise RuntimeError('An older bridge is running. Stop its foreground process with Ctrl-C, then run start again.')
         raise
+    if reused and session.get('port') != port:
+        print('Already running on 127.0.0.1:%d, so --port %d was not used. Pass the same port every time.' % (session['port'], port))
     url = 'http://127.0.0.1:%d/' % session['port']
     print(('Reusing' if reused else 'Started') + ' the private local bridge.')
     opened = False
     if open_browser and (sys.platform in ('darwin', 'win32') or os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY')):
         opened = webbrowser.open(url, new=2)
     print(('Opened ' if opened else 'Open on this computer: ') + url)
-    print('Click “Pair this browser”. The pairing secret is not included in this link.')
-    print('Keep an agent session active to react to feedback; otherwise feedback waits in the local queue.')
+    print('Click “Pair this browser”. This link has no secret.')
+    print('Send a round: python3 bridge.py enqueue -')
+    print('Scores and the holdout check: python3 bridge.py review')
     return 0
 
 
