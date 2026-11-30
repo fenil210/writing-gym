@@ -61,7 +61,11 @@ function renderPractice() {
     $('#progress').textContent = 'Waiting for your agent';
     $('#bar').style.width = '0%';
     $('#undo').disabled = true;
-    $('#card-area').replaceChildren(node('div', 'Waiting for your agent to send a private round.', 'card'));
+    const waiting = node('div', undefined, 'card');
+    waiting.append(
+      node('p', 'Waiting for your agent.', 'sentence'),
+      node('p', 'It should send sentences for what you are actually writing. Demo rounds stay in this browser.', 'hint'));
+    $('#card-area').replaceChildren(waiting);
     return;
   }
   active = deck.id;
@@ -75,8 +79,8 @@ function renderPractice() {
   if (round.cursor >= round.order.length) {
     const card = node('div', undefined, 'card');
     card.append(node('div', 'ROUND COMPLETE', 'label'),
-      node('p', 'Nice work. Your observations are ready when you are.', 'sentence'),
-      node('p', 'Hypotheses and variants are available in the private agent export. Review them with your agent before proposing any rule.', 'hint'),
+      node('p', 'Round complete.', 'sentence'),
+      node('p', 'Your agent reads the scores with python3 bridge.py review, then seals a lesson on a fresh holdout. A match does not save a rule.', 'hint'),
       button('Data & handoff', () => page('library')));
     area.append(card);
     return;
@@ -101,6 +105,7 @@ function renderPractice() {
 function score(value) {
   const round = Gym.round(state, active);
   if (round.cursor >= round.order.length) return;
+  round.touched = true;
   const id = round.order[round.cursor];
   Gym.act(round, value);
   if (window.GymBridge) GymBridge.recordRound(active, id, value === null ? 'skip' : 'score', value);
@@ -129,8 +134,16 @@ $('#note').oninput = () => {
     save();
   }
 };
+function dismissScoreNote() {
+  last = null;
+  $('#after').hidden = true;
+}
+window.dismissScoreNote = dismissScoreNote;
+
 function undo() {
   const round = Gym.round(state, active);
+  if (!round.history.length) return;
+  round.touched = true;
   const id = round.history.at(-1)?.id;
   if (Gym.undo(round)) {
     if (window.GymBridge) GymBridge.recordRound(active, id, 'undo', null);

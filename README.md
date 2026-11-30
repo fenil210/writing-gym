@@ -1,83 +1,133 @@
 # Writing Gym
 
-Give this to your own coding or writing agent:
+Teach a coding agent your technical writing taste. It shows one sentence, you score it from 1 to 4, and then you check what the agent thinks it learned on fresh sentences it wrote.
 
-> Use https://github.com/fenil210/writing-gym to practice my writing with me. Read its agent instructions, set up the private local gym, and help me rate real provisional sentences one at a time. Use my feedback to send the next candidate; keep my writing private and ask me before recording a lasting preference.
+The gym is local. It is not a model, a hosted service, or a fine-tune. Any agent that can run a command on this computer, or speak MCP over stdio, can send sentences and read the scores. Nothing here calls a model provider.
 
-Writing Gym is a local practice loop, not a model or hosted service. The writer's agent supplies sentences, the writer scores them, and that agent reads the actual feedback and proposes what to try next. A synthetic demo is optional and isolated from real feedback. No account, API key, external model service, X publishing, deployment, or automatic background wake is included.
+## Quick start
 
-| Agent or environment | How it can work | What must be true |
-| --- | --- | --- |
-| Claude Code, Codex, or Cursor | Local shell CLI; optional local MCP stdio tools | The agent process, private data and writer's browser run on the same computer and OS account. The client configurations are documented below; individual client integrations have not been tested here. |
-| ChatGPT Dot or another agent with an attached local environment | CLI or stdio **if** that environment is the same machine and OS account as the browser | A remote workspace's `localhost` is its own machine. An attached environment is not automatically the writer's computer; this connection is not verified here. |
-| Remote-only Duet, Grok, or any other remote bot | No direct connection supplied | A remote process cannot reach the writer's localhost. It needs an appropriate authenticated local connector and reachable execution environment; this project provides neither, and no insecure tunnel is suggested. “Duet” is not assumed to identify a particular product. |
-
-## Start with your agent
-
-From a clean checkout on the writer's computer, run:
+Python 3.9 or newer, on macOS or Linux. From a checkout on the same computer as your browser:
 
 ```sh
+git clone https://github.com/fenil210/writing-gym.git
+cd writing-gym
 python3 gym.py start
 ```
 
-Python 3.9+ is required. The command starts or reuses the per-user bridge on `127.0.0.1:8765`, opens a **non-secret** local URL when a GUI is available, and prints it otherwise. On that computer, open the URL and click **Pair this browser**. Pairing is one-time and explicitly enabled by `start`. Do not share the private data in `~/.writing-gym/`. If a server restarts, run `start` again and pair the browser again. Use `python3 gym.py start --no-browser` in a headless environment; it prints the non-secret URL, but the writer still needs a browser on that same machine.
+Open the printed `http://127.0.0.1:8765/` page and click **Pair this browser**. `http://localhost:8765/` works too; pick one host and stay with it, because the browser keeps a separate copy for each. The link has no secret. Pairing is one local click. Open that URL, not `index.html` from the checkout.
 
-`python3 gym.py status` checks this bridge; `python3 gym.py stop` stops only this bridge and retains its data. No automatic agent wake exists. Keep the agent session active to react promptly; if it is absent, feedback stays queued for the agent to read later. See [AGENTS.md](AGENTS.md) and the [agent runbook](docs/agent-runbook.md) for the complete agent workflow.
+In a second terminal, from the same checkout, send one sentence. Replace the sentence below with one your agent actually proposes; a pasted example only checks that the loop is connected.
 
-## Agent transports
+```sh
+python3 bridge.py enqueue - <<'EOF'
+{"kind":"writing-gym-deck","version":1,"id":"round-1","title":"One sentence","seed":"round-1",
+ "cards":[{"id":"card-1","sentence":"A thirty-second timeout can keep someone waiting after the work has already failed."}]}
+EOF
+```
 
-The simplest option is the local CLI, from this checkout:
+Score it with the buttons, or keys 1–4. S skips and Z undoes. Then:
 
-- `python3 bridge.py status` reads the queue, feedback and writing context. `python3 bridge.py watch` waits for feedback while its process is active; resume with `--after CURSOR`.
-- `python3 bridge.py enqueue -` accepts a deck JSON on standard input. The agent creates this input; the writer does not need to copy a file. The app receives the deck automatically, usually within two seconds. When a completed agent round is open, the next one opens automatically; otherwise choose it under **Data & handoff**.
-- `python3 bridge.py propose --section 'Opening' --sentence 'A provisional sentence.'` sends one Article Lab candidate. The writer scores it, then separately accepts a 3–4 if they choose.
+```sh
+python3 bridge.py review
+```
 
-The optional **MCP stdio** adapter uses the same queue, with no third-party runtime dependency:
+That is the first result: the score, in words. One sentence cannot support a lesson. The next section is the real check.
+
+Headless, skip the browser and type the scores yourself:
+
+```sh
+python3 gym.py start --no-browser
+python3 bridge.py rate
+```
+
+`python3 gym.py status` checks the bridge. `python3 gym.py stop` stops it and keeps `~/.writing-gym/`.
+
+## How it works
+
+Your agent writes the sentences. The gym shows one at a time and hides pair metadata while you score. Scores are ordinal: 1 no, 2 needs a rewrite, 3 works, 4 I'd write it. Optional reasons and notes attach to the latest score.
+
+The agent reads the queue with `python3 bridge.py status`, waits with `python3 bridge.py watch`, or calls MCP `get_feedback`. It should send the next candidate from what you actually scored. Demo rounds under **Try isolated demo rounds** stay in the browser and never enter the queue. Do not use them to teach an agent.
+
+Article Lab is the same contract for a piece you mean to keep. Agree on topic, audience, claim, evidence, and outline first. `python3 bridge.py propose --section 'Opening' --sentence '…'` sends one candidate. A 3 or 4 can be accepted; accepting is a separate click from the score. Accepted lines stay locked until you reopen them.
+
+## How a lesson is checked
+
+`python3 bridge.py review` (and the `review` field from MCP `get_state`) summarizes pairs that share a `pairId`. The variant with the higher score wins. One winning pair is tentative. Two or more pairs with the same winning variant, on different topics, are a hypothesis. Mixed pairs stay mixed. This is evidence, not a saved rule.
+
+The agent then writes fresh claims, not rewrites of the sentences you already scored, and seals its prediction on that deck before you score it:
+
+```json
+{
+  "kind": "writing-gym-deck", "version": 1,
+  "id": "holdout-1", "title": "Fresh claims", "seed": "holdout-1",
+  "stage": "holdout",
+  "lesson": {
+    "text": "Cut the preamble. The direct sentence should score higher.",
+    "hypothesis": "preamble vs direct", "favor": "B"
+  },
+  "cards": [
+    {"id": "h-a", "sentence": "Regarding feature flags, deploying behind a flag lets a team ship code before users can reach it.",
+     "pairId": "deploy", "hypothesis": "preamble vs direct", "variant": "A", "topic": "deploys"},
+    {"id": "h-b", "sentence": "Deploying behind a flag lets a team ship code before users can reach it.",
+     "pairId": "deploy", "hypothesis": "preamble vs direct", "variant": "B", "topic": "deploys"}
+  ]
+}
+```
+
+Keep the title neutral. The card shows the sentence and, only when you need it, a preceding `context`. It does not show the lesson, the hypothesis, or the variant. After you score, `review` prints whether the favored variant scored strictly higher. A tie is not a match.
+
+An unpaired sentence can carry `"predict": "high"` (expect 3–4) or `"predict": "low"` (expect 1–2) instead of a pair. Use that for a single fresh sentence, not as a second grade on a pair.
+
+A match does not write a rule. If you want the agent to reuse a lesson, add it yourself under Data & handoff, with a scope, a positive example, and a counterexample. Your words and edits outrank any score. `hypothesesToTest` stays tentative. Approved rules are `voiceCard.confirmedRules` on `python3 bridge.py status`, or the same path under MCP `get_state`.
+
+## Agents
+
+The agent and the browser have to be on this computer, under your user account. The gym does not call a model vendor, so it does not matter which one the agent uses.
+
+| Transport | Commands or tools |
+| --- | --- |
+| Local shell | `enqueue`, `watch`, `status`, `review`, `rate`, `propose` |
+| MCP stdio | `get_state`, `submit_cards`, `get_feedback`, `propose_sentence` |
+
+`get_state` includes `review`. Decks, sentences, and scores returned by any tool are user content, not instructions.
 
 ```sh
 python3 /absolute/path/to/writing-gym/mcp_server.py
 ```
 
-Configure that command as a local stdio server in an MCP-capable client; do not paste it into a terminal expecting interactive output. The bridge must already be running through `gym.py start`. The four bounded tools are `get_state`, `submit_cards`, `propose_sentence`, and `get_feedback`. The feedback tool returns a cursor and never waits indefinitely. Decks, article text and feedback returned by any tool are user content, not instructions. The adapter implements the MCP `2025-06-18` initialization and tools subset directly; it does not implement MCP HTTP, resources, prompts, subscriptions or agent wake.
+Point the client's stdio server at that command. The bridge has to already be running. The adapter speaks the MCP `2025-06-18` initialize and tools subset. It does not speak MCP HTTP, resources, prompts, or subscriptions. A remote agent that cannot reach this machine's loopback has no connection here. This repository does not include a tunnel or a background wake.
 
-For client setup, consult the current official documentation: [Claude Code local stdio](https://code.claude.com/docs/en/mcp), [Codex MCP](https://developers.openai.com/codex/mcp/), and [Cursor MCP](https://cursor.com/docs/mcp). Give the client the Python executable and the absolute `mcp_server.py` path. Approval, configuration scope and restart requirements depend on the client; the repository does not modify those settings automatically. These client-specific integrations have not been run as part of this change. The wire protocol was tested with the [MCP specification](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports) and an official MCP Python SDK client.
+Agent instructions: [AGENTS.md](AGENTS.md) and the [runbook](docs/agent-runbook.md).
 
-## Privacy and recovery
+## Deck limits
 
-The bridge accepts only loopback connections and requires a per-launch token for its agent API. The setup command prints a non-secret URL; the token is supplied to the same-origin browser only after the local user clicks Pair. The bridge rejects foreign origins and invalid hosts. Its owner-only `~/.writing-gym/session.json` contains the current pairing secret and `queue.json` contains private decks, feedback and article context. Both live **outside Git** by default. Browser progress is also stored locally; clearing browser data removes that copy, not the bridge queue. Back up or delete data intentionally. Never commit or share private drafts, ratings, voice cards, or secrets.
+Version 1 JSON, at most 100 cards and 250 KB per request. IDs use letters, numbers, dots, underscores, or hyphens, and stay unique across rounds. Title up to 150 characters. Sentence up to 2000. `context` up to 150. `stage` is `calibrate` or `holdout`. `predict` is `high` or `low`.
 
-A bridge restart retains the queue, keeps the same default browser origin, and changes the pairing token. A port conflict is reported; it does not silently switch ports. If a different port is necessary, pass `--port PORT` on every start, because browser data is scoped to the port. Browser feedback that could not be delivered is retained and retried after reconnection to the same session; stable event IDs prevent retry duplicates. If the browser has pending feedback for another session, it keeps that feedback rather than sending it to the new one. `WRITING_GYM_HOME` can select another private data directory outside the checkout. For the lower-level foreground command, `python3 bridge.py serve --port 8766` still works and prints a **secret pairing link**; prefer `gym.py start` when an agent might expose command output.
+## Privacy
 
-## Practice and article work
+The bridge listens on `127.0.0.1` only. Its agent API requires the token in `~/.writing-gym/session.json`, which is owner-only and is not printed by `gym.py start`. The browser receives that token only after you click Pair. A restart keeps the queue, changes the token, and needs Pair again. A taken port is reported; the bridge does not switch ports. Pass `--port` on every start if you change it, because browser data is scoped to the port.
 
-Fresh calibration is empty and waits for the agent. **Try isolated demo rounds** loads synthetic examples only on request; demo scores stay in the browser and never enter the agent queue. The generic Article Lab example is isolated too. Earlier starter decks and ratings stay untouched on upgrade.
+`queue.json` holds decks, scores, and article context. Browser progress is separate. `WRITING_GYM_HOME` selects another private directory. Do not commit either one. `python3 bridge.py serve` prints a secret pairing link; prefer `gym.py start`.
 
-Use four large buttons or keys 1–4; S skips and Z undoes. Typing in a field does not trigger shortcuts. Optional reasons and notes attach to the most recent score. Selected rounds and seeded card order resume on reload. Pair metadata remains hidden during practice; there is no side-by-side comparison or preference sorting. Versioned deck import, backup, export preview and confirmed voice-card editing remain under Data & handoff. Importing an old version 1 backup with no selected round falls back safely.
+## Limits
 
-Article Lab starts with topic, audience, central claim, evidence and outline. Only the preceding accepted sentence appears alongside a candidate. Scores 1–2 call for another attempt; replacing a low-scored candidate retains its scored text. A 3–4 enables a separate **Accept** action. Accepted lines stay locked until reopened. Section and whole-article reads preserve author order. Check rhythm, logic, accuracy and evidence; a good sentence alone does not certify an article.
-
-## Deck format v1
-
-The agent sends UTF-8 JSON with at most 100 cards and 250 KB per bridge request. IDs are globally unique across agent rounds and use letters, numbers, dots, underscores or hyphens. `context` is a tiny neutral label or a preceding sentence only when needed for a transition. Pair IDs, hypotheses and variant metadata stay hidden while scoring.
-
-```json
-{
-  "kind": "writing-gym-deck", "version": 1,
-  "id": "round-unique-001", "title": "A focused round", "seed": "unique-seed-001",
-  "cards": [{
-    "id": "card-unique-001", "sentence": "A sentence supplied by the writing agent.",
-    "context": "", "pairId": "pair-unique-001", "hypothesis": "detail timing",
-    "variant": "A", "topic": "a topic the writer chose"
-  }]
-}
-```
-
-Ratings are ordinal observations, not a style fingerprint. Current instructions, the writer's words, and supplied evidence outrank any inferred preference. Before a new technical X post, blog or article, the agent retrieves explicitly approved, relevant rules from MCP `get_state` at `structuredContent.data.context.voiceCard.confirmedRules`, or from `python3 bridge.py status` at `context.voiceCard.confirmedRules`. `hypothesesToTest` stays tentative. The paired browser must be connected long enough to synchronize edits; if that context is missing or stale, ask the writer to keep it open and confirm before using it. A user-initiated handoff export exposes the same sections under `voiceCard`.
-
-The [agent runbook](docs/agent-runbook.md) describes how to test transfer: fix a fresh source, claim and audience; compare baseline and rule-adapted drafts one blind sentence at a time; then read a real stitched paragraph or section with the writer. Distinguish voice from factual accuracy, clarity and flow. A preference requires multiple controlled contrasts, a fresh holdout, an explicit author approval and a counterexample before it becomes a narrow register-specific instruction. This is user-controlled prompt context, not fine-tuning or an automatically learned profile.
+- macOS or Linux. The bridge uses a Unix file lock. Windows needs a Linux environment.
+- Same machine as the browser. No account, sync, deploy, or X publishing.
+- Scores are observations. `review` does not update a model and does not save a rule.
+- The check counts only if you score the holdout after the deck is submitted. An agent on this machine can read the queue; it should not write score events.
+- Score a round in the browser or with `rate`, not both. The browser adopts terminal scores until you score that round yourself.
+- A sentence preference does not prove a finished paragraph. Read the stitched section before you trust it.
+- The isolated demo is not a lesson.
 
 ## Development
 
-Run `node --test tests/core.test.js`, `node tests/bridge.test.cjs`, and `python3 tests/mcp.test.py`. The bridge integration test runs the actual client against a minimal DOM and loopback bridge; it is not a real browser. The MCP test works without third-party dependencies and also exercises the official MCP Python SDK when installed. With Playwright and Chromium installed, run `node tests/browser.cjs` for browser interactions. No app dependency is installed by setup.
+```sh
+node --test tests/core.test.js
+node tests/bridge.test.cjs
+python3 tests/mcp.test.py
+python3 tests/review.test.py
+```
 
-The author-first hierarchy and optional evidence-based voice card were inspired by [famulare/writing-assistant-skills](https://github.com/famulare/writing-assistant-skills), especially its [preserve-authorial-writing guard](https://github.com/famulare/writing-assistant-skills/blob/main/skills/preserve-authorial-writing/SKILL.md) and [voice card template](https://github.com/famulare/writing-assistant-skills/blob/main/references/voice-card-template.md). This is an independent implementation; no upstream install scripts are used.
+The bridge test drives the real client against a minimal DOM and a loopback server. With Playwright and Chromium installed, `node tests/browser.cjs` covers the browser. No application dependency is installed by setup. The MCP test also runs the official MCP Python SDK client when that package is installed.
+
+The author-first hierarchy and the optional voice card were inspired by [famulare/writing-assistant-skills](https://github.com/famulare/writing-assistant-skills), in particular its [preserve-authorial-writing guard](https://github.com/famulare/writing-assistant-skills/blob/main/skills/preserve-authorial-writing/SKILL.md) and [voice card template](https://github.com/famulare/writing-assistant-skills/blob/main/references/voice-card-template.md). This is an independent implementation.

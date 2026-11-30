@@ -104,32 +104,40 @@
       }
       state.bridgeSessionId = sessionId;
       state.bridgeDecks ||= {};
+      const previousActive = active;
       let added = false;
+      let adopted = 0;
       let collision = false;
+      const remoteResults = remote.results || {};
       for (const deck of remote.decks) {
         Gym.validateDeck(deck);
         const existing = state.decks.find(item => item.id === deck.id);
+        let tracked = false;
         if (existing) {
-          if (JSON.stringify(existing) === JSON.stringify(deck)) state.bridgeDecks[deck.id] = sessionId;
-          else collision = true;
-          continue;
+          if (JSON.stringify(existing) === JSON.stringify(deck)) {
+            state.bridgeDecks[deck.id] = sessionId;
+            tracked = true;
+          } else collision = true;
+        } else {
+          const ids = new Set(state.decks.flatMap(item => item.cards.map(card => card.id)));
+          if (deck.cards.some(card => ids.has(card.id))) collision = true;
+          else {
+            state.decks.push(deck);
+            state.bridgeDecks[deck.id] = sessionId;
+            added = true;
+            tracked = true;
+            const previous = state.decks.find(item => item.id === active);
+            const previousRound = previous && state.rounds[previous.id];
+            if (!active || (state.bridgeDecks[active] === sessionId && previousRound &&
+                            previousRound.cursor >= previousRound.order.length)) {
+              active = deck.id;
+              state.selectedRound = active;
+            }
+          }
         }
-        const ids = new Set(state.decks.flatMap(item => item.cards.map(card => card.id)));
-        if (deck.cards.some(card => ids.has(card.id))) {
-          collision = true;
-          continue;
-        }
-        state.decks.push(deck);
-        state.bridgeDecks[deck.id] = sessionId;
-        added = true;
-        const previous = state.decks.find(item => item.id === active);
-        const previousRound = previous && state.rounds[previous.id];
-        if (!active || (state.bridgeDecks[active] === sessionId && previousRound &&
-                        previousRound.cursor >= previousRound.order.length)) {
-          active = deck.id;
-          state.selectedRound = active;
-        }
+        if (tracked) adopted += Gym.applyRemoteResults(Gym.round(state, deck.id), remoteResults[deck.id] || {});
       }
+      if (active !== previousActive && window.dismissScoreNote) window.dismissScoreNote();
       const draft = state.article;
       state.bridgeSeenProposals ||= {};
       const seen = state.bridgeSeenProposals[sessionId] ||= [...(draft.seenProposals || [])];
@@ -144,10 +152,10 @@
         scheduleContext();
       }
       save();
-      if (added && !document.querySelector('#practice').hidden) renderPractice();
-      if (added && !document.querySelector('#library').hidden) renderLibrary();
+      if ((added || adopted) && !document.querySelector('#practice').hidden) renderPractice();
+      if ((added || adopted) && !document.querySelector('#library').hidden) renderLibrary();
       if (collision) {
-        message('A agent round conflicts with a local deck or card ID. It was not imported; ask your agent for new IDs.');
+        message('An agent round conflicts with a local deck or card ID. It was not imported; ask your agent for new IDs.');
       } else if (remote.listening) {
         message('Local bridge connected · an agent listener is waiting for feedback. Agent rounds are in Data & handoff.');
       } else {
@@ -185,7 +193,7 @@
   };
 
   window.GymBridge = { recordRound, recordArticle, scheduleContext };
-  if (location.protocol !== 'http:' || location.hostname !== '127.0.0.1') {
+  if (location.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(location.hostname)) {
     message('Waiting for your agent. Run python3 gym.py start on this computer. The demo below is separate.');
     return;
   }

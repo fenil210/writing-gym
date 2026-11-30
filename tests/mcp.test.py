@@ -68,6 +68,7 @@ class Acceptance(unittest.TestCase):
                 'cards': [{'id': 'raw-card-1', 'sentence': 'The first candidate.'}]}
         call(3, 'submit_cards', {'deck': card})
         state = call(4, 'get_state', {'deck_id': 'raw-1'})
+        self.assertIn('No scores yet', state['review'])
         event = {'id': 'raw-event-1', 'sessionId': state['sessionId'], 'type': 'calibration',
                  'deckId': 'raw-1', 'cardId': 'raw-card-1', 'action': 'score', 'value': 3}
         req = urllib.request.Request(url + '/api/events', data=json.dumps(event).encode(), method='POST',
@@ -76,6 +77,7 @@ class Acceptance(unittest.TestCase):
         with urllib.request.urlopen(req, timeout=5):
             pass
         self.assertEqual(call(5, 'get_feedback', {'after': 0})['events'][0]['value'], 3)
+        self.assertIn('raw-card-1 · 3', call(8, 'get_state', {'deck_id': 'raw-1'})['review'])
         card.update(id='raw-2', title='Next', cards=[{'id': 'raw-card-2', 'sentence': 'A different next candidate.'}])
         call(6, 'submit_cards', {'deck': card})
         self.assertEqual(call(7, 'get_state', {'deck_id': 'raw-2'})['deck']['cards'][0]['sentence'],

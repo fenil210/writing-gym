@@ -121,7 +121,7 @@ async function main() {
     for (const file of ['core.js', 'fixtures.js', 'app.js', 'bridge-client.js']) {
       vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
     }
-    assert.match(document.querySelector('#card-area').children[0].textContent, /Waiting for your agent/);
+    assert.match(document.querySelector('#card-area').children[0].children[0].textContent, /Waiting for your agent/);
     assert.equal(document.querySelector('#pair-browser').hidden, false);
     await document.querySelector('#pair-browser').onclick();
     assert.equal(paired.get('writing-gym-pair'), session.token);
