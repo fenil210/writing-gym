@@ -33,7 +33,7 @@ class Acceptance(unittest.TestCase):
             self.port = str(sock.getsockname()[1])
 
     def tearDown(self):
-        subprocess.run([sys.executable, 'gym.py', 'stop'], cwd=ROOT, env=self.env,
+        subprocess.run([sys.executable, '-m', 'writing_gym', 'stop'], cwd=ROOT, env=self.env,
                        capture_output=True, text=True, timeout=10)
         self.temp.cleanup()
 
@@ -42,10 +42,10 @@ class Acceptance(unittest.TestCase):
                               capture_output=True, text=True, check=True, timeout=15).stdout
 
     def test_stdio_round_trip_without_sdk(self):
-        self.command('gym.py', 'start', '--no-browser', '--port', self.port)
+        self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', self.port)
         session = json.loads((Path(self.temp.name) / 'session.json').read_text())
         url = 'http://127.0.0.1:%d' % session['port']
-        proc = subprocess.Popen([sys.executable, 'mcp_server.py'], cwd=ROOT, env=self.env,
+        proc = subprocess.Popen([sys.executable, '-m', 'writing_gym.mcp'], cwd=ROOT, env=self.env,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self.addCleanup(proc.kill)
         def send(message, response=True):
@@ -89,14 +89,14 @@ class Acceptance(unittest.TestCase):
 
     @unittest.skipUnless(HAS_SDK, 'Official MCP Python SDK is required for this optional protocol client test')
     def test_start_pair_real_mcp_feedback_and_next_card(self):
-        start = self.command('gym.py', 'start', '--no-browser', '--port', self.port)
+        start = self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', self.port)
         session = json.loads((Path(self.temp.name) / 'session.json').read_text())
         self.assertNotIn(session['token'], start)
         self.assertNotIn('#pair=', start)
         self.assertIn('Click “Pair this browser”', start)
         url = 'http://127.0.0.1:%d' % session['port']
         self.assertIn(url, start)
-        reused = self.command('gym.py', 'start', '--no-browser', '--port', self.port)
+        reused = self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', self.port)
         self.assertIn('Reusing', reused)
         self.assertNotIn(session['token'], reused)
 
@@ -111,12 +111,12 @@ class Acceptance(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError):
             pair(url, 'same-origin')
         # A deliberate new setup arms one more browser pairing without changing the server.
-        self.assertIn('Reusing', self.command('gym.py', 'start', '--no-browser', '--port', self.port))
+        self.assertIn('Reusing', self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', self.port))
         self.assertEqual(pair(url, 'same-origin')['token'], session['token'])
         self.assertEqual(os.stat(Path(self.temp.name) / 'session.json').st_mode & 0o077, 0)
 
         async def exercise():
-            params = StdioServerParameters(command=sys.executable, args=[str(ROOT / 'mcp_server.py')],
+            params = StdioServerParameters(command=sys.executable, args=['-m', 'writing_gym.mcp'],
                                            cwd=ROOT, env=self.env)
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write) as client:
@@ -152,12 +152,12 @@ class Acceptance(unittest.TestCase):
                     bad = await client.call_tool('get_feedback', {'after': -1})
                     self.assertTrue(bad.isError)
         asyncio.run(exercise())
-        self.assertIn('Stopped', self.command('gym.py', 'stop'))
-        self.assertIn('not running', self.command('gym.py', 'status'))
+        self.assertIn('Stopped', self.command('-m', 'writing_gym', 'stop'))
+        self.assertIn('not running', self.command('-m', 'writing_gym', 'status'))
         self.assertTrue((Path(self.temp.name) / 'queue.json').exists())
-        restarted = self.command('gym.py', 'start', '--no-browser', '--port', self.port)
+        restarted = self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', self.port)
         self.assertIn(url, restarted)
-        restored = json.loads(self.command('bridge.py', 'status'))
+        restored = json.loads(self.command('-m', 'writing_gym.bridge', 'status'))
         self.assertEqual(restored['events'][0]['cardId'], 'card-1')
         self.assertNotEqual(json.loads((Path(self.temp.name) / 'session.json').read_text())['token'], session['token'])
 

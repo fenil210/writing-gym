@@ -1,4 +1,4 @@
-const test=require('node:test');const assert=require('node:assert/strict');const G=require('../core.js');
+const test=require('node:test');const assert=require('node:assert/strict');const G=require('../writing_gym/static/core.js');
 const deck={kind:'writing-gym-deck',version:1,id:'d',title:'test',seed:'seed',cards:[{id:'a',sentence:'A',pairId:'p'},{id:'b',sentence:'B',pairId:'p'},{id:'c',sentence:'C',pairId:'q'}]};
 test('seeded order is stable and separates counterparts when possible',()=>{let a=G.order(deck);assert.deepEqual(a,G.order(deck));assert.notEqual(Math.abs(a.indexOf('a')-a.indexOf('b')),1)});
 test('scores, skip and undo restore state in order',()=>{let s=G.blank([deck]),r=G.round(s,'d');G.act(r,1);let first=r.order[0];G.act(r,null);assert.equal(Object.keys(r.ratings).length,1);G.undo(r);assert.equal(r.cursor,1);G.undo(r);assert.equal(r.cursor,0);assert.equal(r.ratings[first],undefined);for(let i=1;i<=3;i++)G.act(r,i);assert.equal(r.cursor,3)});

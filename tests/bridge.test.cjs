@@ -22,7 +22,7 @@ async function until(predicate, message) {
   throw Error('Timed out: ' + message);
 }
 function cli(args, input) {
-  const result = spawnSync('python3', ['bridge.py', ...args], { cwd: root, env, input, encoding: 'utf8' });
+  const result = spawnSync('python3', ['-m', 'writing_gym.bridge', ...args], { cwd: root, env, input, encoding: 'utf8' });
   if (result.status !== 0) throw Error(result.stderr);
   return result.stdout;
 }
@@ -57,7 +57,7 @@ async function freePort() {
 
 async function main() {
   const port = await freePort();
-  const startup = spawnSync('python3', ['gym.py', 'start', '--no-browser', '--port', String(port)],
+  const startup = spawnSync('python3', ['-m', 'writing_gym', 'start', '--no-browser', '--port', String(port)],
     { cwd: root, env, encoding: 'utf8' });
   assert.equal(startup.status, 0, startup.stderr);
   let watcher;
@@ -119,7 +119,7 @@ async function main() {
     context.window = context;
     vm.createContext(context);
     for (const file of ['core.js', 'fixtures.js', 'app.js', 'bridge-client.js']) {
-      vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
+      vm.runInContext(fs.readFileSync(path.join(root, 'writing_gym', 'static', file), 'utf8'), context, { filename: file });
     }
     assert.match(document.querySelector('#card-area').children[0].children[0].textContent, /Waiting for your agent/);
     assert.equal(document.querySelector('#pair-browser').hidden, false);
@@ -130,7 +130,7 @@ async function main() {
       kind: 'writing-gym-deck', version: 1, id: 'agent-round', title: 'Agent round', seed: 'seed',
       cards: [{ id: 'agent-card', sentence: 'A provisional sentence from the agent.', topic: 'test' }]
     };
-    mcp = spawn('python3', ['mcp_server.py'], { cwd: root, env, stdio: ['pipe', 'pipe', 'ignore'] });
+    mcp = spawn('python3', ['-m', 'writing_gym.mcp'], { cwd: root, env, stdio: ['pipe', 'pipe', 'ignore'] });
     const pending = new Map();
     readline.createInterface({ input: mcp.stdout }).on('line', line => {
       const message = JSON.parse(line);
@@ -156,7 +156,7 @@ async function main() {
       return response.result.structuredContent.data;
     }
     await tool('submit_cards', { deck });
-    watcher = spawn('python3', ['bridge.py', 'watch'], { cwd: root, env, stdio: ['ignore', 'pipe', 'ignore'] });
+    watcher = spawn('python3', ['-m', 'writing_gym.bridge', 'watch'], { cwd: root, env, stdio: ['ignore', 'pipe', 'ignore'] });
     let observed = '';
     watcher.stdout.on('data', chunk => { observed += chunk; });
     intervals[0]();
@@ -251,7 +251,7 @@ async function main() {
   } finally {
     if (watcher) watcher.kill();
     if (mcp) mcp.kill();
-    spawnSync('python3', ['gym.py', 'stop'], { cwd: root, env, encoding: 'utf8' });
+    spawnSync('python3', ['-m', 'writing_gym', 'stop'], { cwd: root, env, encoding: 'utf8' });
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }

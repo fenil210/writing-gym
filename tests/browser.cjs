@@ -11,7 +11,7 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.goto('file://' + path.resolve('index.html'));
+  await page.goto('file://' + path.resolve('writing_gym/static/index.html'));
   await page.evaluate(() => localStorage.clear());
   await page.reload();
 

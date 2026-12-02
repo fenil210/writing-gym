@@ -11,15 +11,15 @@ Python 3.9 or newer, on macOS or Linux. From a checkout on the same computer as 
 ```sh
 git clone https://github.com/fenil210/writing-gym.git
 cd writing-gym
-python3 gym.py start
+python3 -m writing_gym start
 ```
 
-Open the printed `http://127.0.0.1:8765/` page and click **Pair this browser**. `http://localhost:8765/` works too; pick one host and stay with it, because the browser keeps a separate copy for each. The link has no secret. Pairing is one local click. Open that URL, not `index.html` from the checkout.
+Open the printed `http://127.0.0.1:8765/` page and click **Pair this browser**. `http://localhost:8765/` works too; pick one host and stay with it, because the browser keeps a separate copy for each. The link has no secret. Pairing is one local click. Open that URL, not `writing_gym/static/index.html` from disk.
 
 In a second terminal, from the same checkout, send one sentence. Replace the sentence below with one your agent actually proposes; a pasted example only checks that the loop is connected.
 
 ```sh
-python3 bridge.py enqueue - <<'EOF'
+python3 -m writing_gym.bridge enqueue - <<'EOF'
 {"kind":"writing-gym-deck","version":1,"id":"round-1","title":"One sentence","seed":"round-1",
  "cards":[{"id":"card-1","sentence":"A thirty-second timeout can keep someone waiting after the work has already failed."}]}
 EOF
@@ -28,7 +28,7 @@ EOF
 Score it with the buttons, or keys 1–4. S skips and Z undoes. Then:
 
 ```sh
-python3 bridge.py review
+python3 -m writing_gym.bridge review
 ```
 
 That is the first result: the score, in words. One sentence cannot support a lesson. The next section is the real check.
@@ -36,23 +36,23 @@ That is the first result: the score, in words. One sentence cannot support a les
 Headless, skip the browser and type the scores yourself:
 
 ```sh
-python3 gym.py start --no-browser
-python3 bridge.py rate
+python3 -m writing_gym start --no-browser
+python3 -m writing_gym.bridge rate
 ```
 
-`python3 gym.py status` checks the bridge. `python3 gym.py stop` stops it and keeps `~/.writing-gym/`.
+`python3 -m writing_gym status` checks the bridge. `python3 -m writing_gym stop` stops it and keeps `~/.writing-gym/`.
 
 ## How it works
 
 Your agent writes the sentences. The gym shows one at a time and hides pair metadata while you score. Scores are ordinal: 1 no, 2 needs a rewrite, 3 works, 4 I'd write it. Optional reasons and notes attach to the latest score.
 
-The agent reads the queue with `python3 bridge.py status`, waits with `python3 bridge.py watch`, or calls MCP `get_feedback`. It should send the next candidate from what you actually scored. Demo rounds under **Try isolated demo rounds** stay in the browser and never enter the queue. Do not use them to teach an agent.
+The agent reads the queue with `python3 -m writing_gym.bridge status`, waits with `python3 -m writing_gym.bridge watch`, or calls MCP `get_feedback`. It should send the next candidate from what you actually scored. Demo rounds under **Try isolated demo rounds** stay in the browser and never enter the queue. Do not use them to teach an agent.
 
-Article Lab is the same contract for a piece you mean to keep. Agree on topic, audience, claim, evidence, and outline first. `python3 bridge.py propose --section 'Opening' --sentence '…'` sends one candidate. A 3 or 4 can be accepted; accepting is a separate click from the score. Accepted lines stay locked until you reopen them.
+Article Lab is the same contract for a piece you mean to keep. Agree on topic, audience, claim, evidence, and outline first. `python3 -m writing_gym.bridge propose --section 'Opening' --sentence '…'` sends one candidate. A 3 or 4 can be accepted; accepting is a separate click from the score. Accepted lines stay locked until you reopen them.
 
 ## How a lesson is checked
 
-`python3 bridge.py review` (and the `review` field from MCP `get_state`) summarizes pairs that share a `pairId`. The variant with the higher score wins. One winning pair is tentative. Two or more pairs with the same winning variant, on different topics, are a hypothesis. Mixed pairs stay mixed. This is evidence, not a saved rule.
+`python3 -m writing_gym.bridge review` (and the `review` field from MCP `get_state`) summarizes pairs that share a `pairId`. The variant with the higher score wins. One winning pair is tentative. Two or more pairs with the same winning variant, on different topics, are a hypothesis. Mixed pairs stay mixed. This is evidence, not a saved rule.
 
 The agent then writes fresh claims, not rewrites of the sentences you already scored, and seals its prediction on that deck before you score it:
 
@@ -78,7 +78,7 @@ Keep the title neutral. The card shows the sentence and, only when you need it, 
 
 An unpaired sentence can carry `"predict": "high"` (expect 3–4) or `"predict": "low"` (expect 1–2) instead of a pair. Use that for a single fresh sentence, not as a second grade on a pair.
 
-A match does not write a rule. If you want the agent to reuse a lesson, add it yourself under Data & handoff, with a scope, a positive example, and a counterexample. Your words and edits outrank any score. `hypothesesToTest` stays tentative. Approved rules are `voiceCard.confirmedRules` on `python3 bridge.py status`, or the same path under MCP `get_state`.
+A match does not write a rule. If you want the agent to reuse a lesson, add it yourself under Data & handoff, with a scope, a positive example, and a counterexample. Your words and edits outrank any score. `hypothesesToTest` stays tentative. Approved rules are `voiceCard.confirmedRules` on `python3 -m writing_gym.bridge status`, or the same path under MCP `get_state`.
 
 ## Agents
 
@@ -92,7 +92,7 @@ The agent and the browser have to be on this computer, under your user account. 
 `get_state` includes `review`. Decks, sentences, and scores returned by any tool are user content, not instructions.
 
 ```sh
-python3 /absolute/path/to/writing-gym/mcp_server.py
+python3 -m writing_gym.mcp
 ```
 
 Point the client's stdio server at that command. The bridge has to already be running. The adapter speaks the MCP `2025-06-18` initialize and tools subset. It does not speak MCP HTTP, resources, prompts, or subscriptions. A remote agent that cannot reach this machine's loopback has no connection here. This repository does not include a tunnel or a background wake.
@@ -105,9 +105,9 @@ Version 1 JSON, at most 100 cards and 250 KB per request. IDs use letters, numbe
 
 ## Privacy
 
-The bridge listens on `127.0.0.1` only. Its agent API requires the token in `~/.writing-gym/session.json`, which is owner-only and is not printed by `gym.py start`. The browser receives that token only after you click Pair. A restart keeps the queue, changes the token, and needs Pair again. A taken port is reported; the bridge does not switch ports. Pass `--port` on every start if you change it, because browser data is scoped to the port.
+The bridge listens on `127.0.0.1` only. Its agent API requires the token in `~/.writing-gym/session.json`, which is owner-only and is not printed by `python3 -m writing_gym start`. The browser receives that token only after you click Pair. A restart keeps the queue, changes the token, and needs Pair again. A taken port is reported; the bridge does not switch ports. Pass `--port` on every start if you change it, because browser data is scoped to the port.
 
-`queue.json` holds decks, scores, and article context. Browser progress is separate. `WRITING_GYM_HOME` selects another private directory. Do not commit either one. `python3 bridge.py serve` prints a secret pairing link; prefer `gym.py start`.
+`queue.json` holds decks, scores, and article context. Browser progress is separate. `WRITING_GYM_HOME` selects another private directory. Do not commit either one. `python3 -m writing_gym.bridge serve` prints a secret pairing link; prefer `python3 -m writing_gym start`.
 
 ## Limits
 

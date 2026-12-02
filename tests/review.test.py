@@ -12,7 +12,7 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-import bridge
+import writing_gym.bridge as bridge
 
 
 def card(card_id, **extra):
@@ -136,7 +136,7 @@ class Summary(unittest.TestCase):
     def test_terminal_order_matches_the_browser(self):
         sample = deck('d', [card('a', pairId='p'), card('b', pairId='p'), card('c', pairId='q')], title='test', seed='seed')
         script = (
-            "const G=require('./core.js'); let raw='';"
+            "const G=require('./writing_gym/static/core.js'); let raw='';"
             "process.stdin.on('data', chunk => raw += chunk);"
             "process.stdin.on('end', () => process.stdout.write(JSON.stringify(G.order(JSON.parse(raw)))));"
         )
@@ -156,7 +156,7 @@ class FirstRun(unittest.TestCase):
             self.port = str(sock.getsockname()[1])
 
     def tearDown(self):
-        subprocess.run([sys.executable, 'gym.py', 'stop'], cwd=ROOT, env=self.env,
+        subprocess.run([sys.executable, '-m', 'writing_gym', 'stop'], cwd=ROOT, env=self.env,
                        capture_output=True, text=True, timeout=10)
         self.temp.cleanup()
 
@@ -168,16 +168,16 @@ class FirstRun(unittest.TestCase):
         return result
 
     def test_missing_bridge_and_bad_json_name_the_problem(self):
-        missing = self.command('bridge.py', 'status', check=False)
+        missing = self.command('-m', 'writing_gym.bridge', 'status', check=False)
         self.assertNotEqual(missing.returncode, 0)
         self.assertIn('not running', missing.stderr)
         self.assertNotIn('session.json', missing.stderr)
-        self.command('gym.py', 'start', '--no-browser', '--port', self.port)
-        self.command('bridge.py', 'enqueue', '-', input_text=json.dumps(
+        self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', self.port)
+        self.command('-m', 'writing_gym.bridge', 'enqueue', '-', input_text=json.dumps(
             deck('long-title', [card('long-card', sentence='A title-length check.')], title='T' * 150)))
-        bad = self.command('bridge.py', 'enqueue', '-', input_text='not json', check=False)
+        bad = self.command('-m', 'writing_gym.bridge', 'enqueue', '-', input_text='not json', check=False)
         self.assertIn('could not be parsed', bad.stderr)
-        rejected = self.command('bridge.py', 'enqueue', '-', input_text=json.dumps(
+        rejected = self.command('-m', 'writing_gym.bridge', 'enqueue', '-', input_text=json.dumps(
             deck('bad', [card('c', predict='maybe')])), check=False)
         self.assertIn('Invalid card predict', rejected.stderr)
 
@@ -187,13 +187,13 @@ class FirstRun(unittest.TestCase):
         port = str(held.getsockname()[1])
         held.listen(1)
         self.addCleanup(held.close)
-        result = self.command('gym.py', 'start', '--no-browser', '--port', port, check=False)
+        result = self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', port, check=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('already in use', result.stderr)
         self.assertNotIn('data directory', result.stderr)
 
     def test_localhost_serves_the_app_and_a_foreign_origin_does_not(self):
-        self.command('gym.py', 'start', '--no-browser', '--port', self.port)
+        self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', self.port)
         page = urllib.request.Request('http://127.0.0.1:%s/' % self.port,
                                       headers={'Host': 'localhost:%s' % self.port})
         with urllib.request.urlopen(page, timeout=5) as response:
@@ -220,7 +220,7 @@ class FirstRun(unittest.TestCase):
         return '\n'.join(lines) + '\n'
 
     def test_rate_hides_the_lesson_and_review_checks_it(self):
-        self.command('gym.py', 'start', '--no-browser', '--port', self.port)
+        self.command('-m', 'writing_gym', 'start', '--no-browser', '--port', self.port)
         calibration = deck('cal', [
             card('t-a', sentence='When it comes to timeouts, a thirty-second timeout can keep someone waiting after the work has failed.',
                  pairId='t', hypothesis='HYPOTHESIS-TOKEN', variant='A', topic='timeouts', context='The work can fail first.'),
@@ -238,27 +238,27 @@ class FirstRun(unittest.TestCase):
                  pairId='d', hypothesis='HYPOTHESIS-TOKEN', variant='B', topic='deploys'),
         ], title='Fresh claims', stage='holdout', lesson={
             'text': 'LESSON-SECRET Cut the preamble.', 'hypothesis': 'HYPOTHESIS-TOKEN', 'favor': 'B'})
-        self.command('bridge.py', 'enqueue', '-', input_text=json.dumps(calibration))
-        rated = self.command('bridge.py', 'rate', '--deck', 'cal', input_text='nope\n1\nz\n' + self.scores_for(calibration))
+        self.command('-m', 'writing_gym.bridge', 'enqueue', '-', input_text=json.dumps(calibration))
+        rated = self.command('-m', 'writing_gym.bridge', 'rate', '--deck', 'cal', input_text='nope\n1\nz\n' + self.scores_for(calibration))
         self.assertNotIn('HYPOTHESIS-TOKEN', rated.stdout)
         self.assertIn('The work can fail first.', rated.stdout)
         self.assertIn('Saved 2 / 4.', rated.stdout)
         self.assertIn('Saved 4 / 4.', rated.stdout)
         before = (Path(self.temp.name) / 'queue.json').read_text()
-        reported = self.command('bridge.py', 'review')
+        reported = self.command('-m', 'writing_gym.bridge', 'review')
         self.assertEqual((Path(self.temp.name) / 'queue.json').read_text(), before)
         self.assertIn('same direction on 2 pairs (B)', reported.stdout)
         self.assertNotIn('LESSON-SECRET', reported.stdout)
-        self.command('bridge.py', 'enqueue', '-', input_text=json.dumps(holdout))
-        blinded = self.command('bridge.py', 'rate', '--deck', 'hold', input_text=self.scores_for(holdout))
+        self.command('-m', 'writing_gym.bridge', 'enqueue', '-', input_text=json.dumps(holdout))
+        blinded = self.command('-m', 'writing_gym.bridge', 'rate', '--deck', 'hold', input_text=self.scores_for(holdout))
         self.assertNotIn('LESSON-SECRET', blinded.stdout)
         self.assertNotIn('HYPOTHESIS-TOKEN', blinded.stdout)
         self.assertIn('Deploying behind a flag', blinded.stdout)
-        checked = self.command('bridge.py', 'review')
+        checked = self.command('-m', 'writing_gym.bridge', 'review')
         self.assertIn('LESSON-SECRET Cut the preamble.', checked.stdout)
         self.assertIn('1 of 1 fresh pairs agreed with B.', checked.stdout)
         self.assertIn('does not save a rule', checked.stdout)
-        status = json.loads(self.command('bridge.py', 'status').stdout)
+        status = json.loads(self.command('-m', 'writing_gym.bridge', 'status').stdout)
         self.assertEqual(status['context'], {})
 
 

@@ -15,7 +15,9 @@ import urllib.request
 from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-ROOT = Path(__file__).resolve().parent
+PACKAGE = Path(__file__).resolve().parent
+REPO = PACKAGE.parent
+STATIC = PACKAGE / 'static'
 HOME = Path(os.environ.get('WRITING_GYM_HOME', Path.home() / '.writing-gym')).expanduser()
 MAX_BODY = 250_000
 ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')
@@ -339,11 +341,11 @@ def summarize(data):
     Read-only. A match is not a saved rule.
     """
     if not isinstance(data, dict):
-        return 'No rounds yet. Your agent sends one with: python3 bridge.py enqueue -'
+        return 'No rounds yet. Your agent sends one with: python3 -m writing_gym.bridge enqueue -'
     results = calibration_results(data.get('events') or [])
     decks = [deck for deck in data.get('decks') or [] if isinstance(deck, dict)]
     if not decks:
-        return 'No rounds yet. Your agent sends one with: python3 bridge.py enqueue -'
+        return 'No rounds yet. Your agent sends one with: python3 -m writing_gym.bridge enqueue -'
     lines, compared = [], False
     calibration = []
     for deck in decks:
@@ -364,7 +366,7 @@ def summarize(data):
         lines.append('Holdout')
         lines.extend(holdout)
     if not lines:
-        return 'No scores yet. Score the open round in the browser, or run: python3 bridge.py rate'
+        return 'No scores yet. Score the open round in the browser, or run: python3 -m writing_gym.bridge rate'
     if compared:
         lines.append('A match is evidence for this check. It does not save a rule.')
     return '\n'.join(lines)
@@ -388,7 +390,7 @@ def rate(deck_id=None):
             chosen, order = deck, sequence
             break
     if chosen is None:
-        print('No sentence is waiting%s. Your agent sends a round with: python3 bridge.py enqueue -' % (
+        print('No sentence is waiting%s. Your agent sends a round with: python3 -m writing_gym.bridge enqueue -' % (
             ' in deck %s' % deck_id if deck_id else ''), flush=True)
         return
     position = 0
@@ -411,7 +413,7 @@ def rate(deck_id=None):
                 raise EOFError
             choice = line.strip().lower()
         except (EOFError, KeyboardInterrupt):
-            print('\nStopped. Resume with: python3 bridge.py rate', flush=True)
+            print('\nStopped. Resume with: python3 -m writing_gym.bridge rate', flush=True)
             return
         if choice in ('1', '2', '3', '4'):
             _post_event(session_id, {'type': 'calibration', 'deckId': chosen['id'], 'cardId': card['id'],
@@ -438,11 +440,11 @@ def rate(deck_id=None):
             position = next(index for index, item in enumerate(order) if item['id'] == last)
             print('Undid the last score.', flush=True)
         elif choice == 'q':
-            print('Stopped. Resume with: python3 bridge.py rate', flush=True)
+            print('Stopped. Resume with: python3 -m writing_gym.bridge rate', flush=True)
             return
         else:
             print('Enter 1, 2, 3, 4, s, z, or q.', flush=True)
-    print('Round complete. See what the scores support with: python3 bridge.py review', flush=True)
+    print('Round complete. See what the scores support with: python3 -m writing_gym.bridge review', flush=True)
 
 
 class Bridge:
@@ -497,7 +499,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed(self.path.startswith('/api/')):
             return self.send(403, {'error': 'Not paired or invalid local origin'})
         if self.path in FILES:
-            target = ROOT / FILES[self.path]
+            target = STATIC / FILES[self.path]
             return self.send(200, target.read_bytes(), TYPES[target.suffix])
         bridge = self.server.bridge
         with bridge.condition:
@@ -698,10 +700,10 @@ if __name__ == '__main__':
     try:
         main()
     except FileNotFoundError:
-        sys.exit('Writing Gym bridge is not running. From this checkout run: python3 gym.py start')
+        sys.exit('Writing Gym bridge is not running. From this checkout run: python3 -m writing_gym start')
     except urllib.error.URLError as error:
         if isinstance(getattr(error, 'reason', None), ConnectionRefusedError):
-            sys.exit('Writing Gym bridge is not running. From this checkout run: python3 gym.py start')
+            sys.exit('Writing Gym bridge is not running. From this checkout run: python3 -m writing_gym start')
         sys.exit(str(error))
     except (OSError, ValueError) as error:
         sys.exit(str(error))

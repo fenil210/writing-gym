@@ -188,18 +188,18 @@
       if (polling) poll();
       else startPolling();
     } catch {
-      message('Pairing is not ready. Run python3 gym.py start, then try again.');
+      message('Pairing is not ready. Run python3 -m writing_gym start, then try again.');
     }
   };
 
   window.GymBridge = { recordRound, recordArticle, scheduleContext };
   if (location.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(location.hostname)) {
-    message('Waiting for your agent. Run python3 gym.py start on this computer. The demo below is separate.');
+    message('Waiting for your agent. Run python3 -m writing_gym start on this computer. The demo below is separate.');
     return;
   }
   if (!token) {
     pairButton.hidden = false;
-    message('Waiting for your agent. Run python3 gym.py start, then pair this browser.');
+    message('Waiting for your agent. Run python3 -m writing_gym start, then pair this browser.');
     return;
   }
   startPolling();

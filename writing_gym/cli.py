@@ -11,7 +11,7 @@ import time
 import urllib.error
 import webbrowser
 
-import bridge
+from . import bridge
 
 
 def running():
@@ -34,8 +34,8 @@ def start(open_browser, port):
         descriptor, name = tempfile.mkstemp(prefix='writing-gym-start-')
         os.close(descriptor)
         stream = open(name, 'wb')
-        child = subprocess.Popen([sys.executable, str(bridge.ROOT / 'bridge.py'), 'serve', '--port', str(port), '--quiet'],
-                                 cwd=bridge.ROOT, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        child = subprocess.Popen([sys.executable, '-m', 'writing_gym.bridge', 'serve', '--port', str(port), '--quiet'],
+                                 cwd=bridge.REPO, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                  stderr=stream, start_new_session=True)
         stream.close()
         try:
@@ -73,8 +73,8 @@ def start(open_browser, port):
         opened = webbrowser.open(url, new=2)
     print(('Opened ' if opened else 'Open on this computer: ') + url)
     print('Click “Pair this browser”. This link has no secret.')
-    print('Send a round: python3 bridge.py enqueue -')
-    print('Scores and the holdout check: python3 bridge.py review')
+    print('Send a round: python3 -m writing_gym.bridge enqueue -')
+    print('Scores and the holdout check: python3 -m writing_gym.bridge review')
     return 0
 
 
@@ -113,8 +113,12 @@ def main():
     return 0
 
 
-if __name__ == '__main__':
+def run():
     try:
         sys.exit(main())
     except (OSError, RuntimeError, urllib.error.URLError) as error:
         sys.exit(str(error))
+
+
+if __name__ == '__main__':
+    run()

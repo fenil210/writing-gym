@@ -80,7 +80,7 @@ function renderPractice() {
     const card = node('div', undefined, 'card');
     card.append(node('div', 'ROUND COMPLETE', 'label'),
       node('p', 'Round complete.', 'sentence'),
-      node('p', 'Your agent reads the scores with python3 bridge.py review, then seals a lesson on a fresh holdout. A match does not save a rule.', 'hint'),
+      node('p', 'Your agent reads the scores with python3 -m writing_gym.bridge review, then seals a lesson on a fresh holdout. A match does not save a rule.', 'hint'),
       button('Data & handoff', () => page('library')));
     area.append(card);
     return;
